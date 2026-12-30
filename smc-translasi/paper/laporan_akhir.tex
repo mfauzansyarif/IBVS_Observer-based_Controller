@@ -22,6 +22,9 @@
 \usetikzlibrary{arrows.meta,positioning,fit,calc}
 \usepackage{icomma}
 \usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+% Link repository (sementara, cukup ganti di sini)
+\newcommand{\repolink}{\url{https://github.com/mfauzansyarif/IBVS_Observer-based_Controller/tree/FIFISH_V2-smc-translasi/smc-translasi}}
 \usepackage{cite}
 
 \newcommand{\isi}[1]{\textcolor{red}{[#1]}}
@@ -186,7 +189,7 @@ Penurunan lengkap kedua controller ada di~\cite{penurunan}.
 
 % =====================================================================
 \section{Simulation and Experiments}
-Controller diuji dalam empat tahap yang makin dekat ke ROV sungguhan. Tiap tahap memakai model dan gain yang berbeda, seperti dirangkum di Tabel~\ref{tab:tahap}, sehingga angka error antar-tahap tidak bisa dibandingkan langsung. Simulasi 3-DOF memakai umpan balik posisi langsung tanpa model rotasi, sedangkan tahap lain memakai AprilTag dan mode STABILIZE. Kode controller dan berkas simulasi disimpan di repository GitHub DEEP-UNDER ROV, \url{https://github.com/DEEP-UNDER-ROV}. Simulasi Gazebo memakai paket \texttt{supri\_gz} dan firmware \texttt{Ardusupri} dari organisasi yang sama.
+Controller diuji dalam empat tahap yang makin dekat ke ROV sungguhan. Tiap tahap memakai model dan gain yang berbeda, seperti dirangkum di Tabel~\ref{tab:tahap}, sehingga angka error antar-tahap tidak bisa dibandingkan langsung. Simulasi 3-DOF memakai umpan balik posisi langsung tanpa model rotasi, sedangkan tahap lain memakai AprilTag dan mode STABILIZE. Kode controller, skrip simulasi, skrip analisis, dan berkas \LaTeX{} paper ini tersedia di \repolink, yaitu fork dari repository \nolinkurl{DEEP-UNDER-ROV/IBVS_Observer-based_Controller}. Simulasi Gazebo memakai paket \texttt{supri\_gz} dan firmware \texttt{Ardusupri} dari organisasi yang sama.
 
 \begin{table}[H]
 \centering
