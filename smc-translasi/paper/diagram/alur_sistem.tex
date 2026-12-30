@@ -1,0 +1,33 @@
+% Diagram A: alur sistem (versi sederhana, gaya laporan Matthew)
+\begin{tikzpicture}[
+  blk/.style={draw, rectangle, align=center, font=\small, minimum height=11mm, minimum width=22mm, inner sep=3pt},
+  arr/.style={-{Stealth[length=2mm]}, thick},
+  node distance=9mm and 8mm]
+% baris atas
+\node[blk] (cam) {Stereo camera\\RealSense};
+\node[blk, right=of cam] (tag) {AprilTag\\corner detection};
+\node[blk, right=of tag] (fit) {Feature extraction\\per corner $(u,v,Z)$};
+\node[blk, right=of fit] (err) {Image error\\$\mathbf s-\mathbf s^*$};
+\node[blk, right=of err] (ctl) {SMC / STSMC\\translation\\controller};
+\node[blk, right=of ctl] (mav) {MAVROS\\RC override};
+\node[blk, right=of mav] (px) {Pixhawk\\STABILIZE};
+\node[blk, right=of px] (rov) {ROV\\motion};
+% baris bawah
+\node[blk, below=of tag] (imu) {IMU data};
+\node[blk, below=of fit] (upd) {UKF\\(predict + update)};
+\node[blk, below=of err] (est) {State estimate\\$\hat{\boldsymbol\nu}_B$};
+\node[blk, below=of ctl] (lm) {Interaction\\matrix $\mathbf L_e$};
+
+\draw[arr] (cam) -- (tag);
+\draw[arr] (tag) -- (fit);
+\draw[arr] (fit) -- (err);
+\draw[arr] (err) -- (ctl);
+\draw[arr] (ctl) -- (mav);
+\draw[arr] (mav) -- (px);
+\draw[arr] (px) -- (rov);
+\draw[arr] (imu) -- (upd);
+\draw[arr] (fit) -- (upd);
+\draw[arr] (upd) -- (est);
+\draw[arr] (est) -- (lm);
+\draw[arr] (lm) -- (ctl);
+\end{tikzpicture}

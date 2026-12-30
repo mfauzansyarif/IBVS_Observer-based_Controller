@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<sdf version="1.6">
+  <!-- Frame model = frame tag (konvensi apriltag): x kanan, y bawah, z menembus tag
+       (menjauhi kamera). Muka tag menghadap -z. Ukuran hitam 0,2065 m (TAG_SIZE). -->
+  <model name="apriltag_dinding">
+    <static>true</static>
+    <link name="papan">
+      <visual name="putih">
+        <pose>0 0 0.004 0 0 0</pose>
+        <geometry><box><size>0.32 0.32 0.006</size></box></geometry>
+        <material><ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse></material>
+      </visual>
+      <visual name="hitam">
+        <pose>0 0 0.0005 0 0 0</pose>
+        <geometry><box><size>0.2065 0.2065 0.001</size></box></geometry>
+        <material><ambient>0 0 0 1</ambient><diffuse>0 0 0 1</diffuse></material>
+      </visual>
+      <visual name="putih_dalam">
+        <pose>0 0 -0.0002 0 0 0</pose>
+        <geometry><box><size>0.10 0.06 0.0006</size></box></geometry>
+        <material><ambient>1 1 1 1</ambient><diffuse>1 1 1 1</diffuse></material>
+      </visual>
+      <visual name="tiang">
+        <pose>0 0.9 0.03 0 0 0</pose>
+        <geometry><box><size>0.04 1.5 0.04</size></box></geometry>
+        <material><ambient>0.4 0.4 0.4 1</ambient><diffuse>0.4 0.4 0.4 1</diffuse></material>
+      </visual>
+    </link>
+  </model>
+</sdf>

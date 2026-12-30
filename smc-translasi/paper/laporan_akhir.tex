@@ -1,0 +1,422 @@
+% =====================================================================
+% Laporan akhir IEEE: Kendali translasi SMC/STSMC ROV SUPRI (DEEP-UNDER ROV)
+% Kompilasi: pdflatex laporan_akhir.tex (2x). Bisa langsung di Overleaf.
+% =====================================================================
+% =====================================================================
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage[bahasai]{babel}
+\addto\captionsbahasai{\renewcommand{\abstractname}{Abstract}\renewcommand{\refname}{References}}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{placeins}
+\usepackage{array}
+\usepackage{makecell}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc}
+\usepackage{icomma}
+\usepackage[hidelinks]{hyperref}
+\usepackage{cite}
+
+\newcommand{\isi}[1]{\textcolor{red}{[#1]}}
+\newcommand{\sign}{\operatorname{sign}}
+\newcommand{\vect}[1]{\bm{#1}}
+\newcommand{\xt}{\tilde{\vect x}}
+\newcommand{\nuh}{\hat{\vect\nu}}
+\newcommand{\Le}{\vect L_e}
+\newcommand{\Lt}{\vect L_t}
+\newcommand{\Lr}{\vect L_r}
+\renewcommand{\IEEEkeywordsname}{Kata kunci}
+
+\raggedbottom
+\begin{document}
+
+\title{Kendali Translasi SMC dan Super-Twisting SMC untuk ROV SUPRI Berbasis Visual Servoing AprilTag}
+
+\author{
+\IEEEauthorblockN{Muhammad Fauzan Syarif}
+\IEEEauthorblockA{Teknik Elektro STEI-R\\
+Institut Teknologi Bandung\\
+13223066@std.stei.itb.ac.id}
+\and
+\IEEEauthorblockN{Izzuddin Ar Rofi}
+\IEEEauthorblockA{Teknik Elektro STEI-R\\
+Institut Teknologi Bandung\\
+13222022@std.stei.itb.ac.id}
+}
+
+\maketitle
+
+\begin{abstract}
+ROV SUPRI dalam proyek DEEP-UNDER ROV harus diam di depan objek arkeologi supaya kamera bisa merekam dengan stabil. Kode bawaannya mengendalikan translasi dengan PD. Laporan ini merangkum pengembangan controller translasi berbasis Sliding Mode Control (SMC) dan Super-Twisting SMC (STSMC), mulai dari penurunan, simulasi, sampai uji di air. Rotasi ditahan oleh mode STABILIZE ArduSub, sedangkan controller translasi menutup loop dari error image-based visual servoing (IBVS) terhadap AprilTag. Kestabilan SMC dibuktikan dengan fungsi Lyapunov, sedangkan syarat gain STSMC diturunkan dari fungsi Lyapunov Moreno dan Osorio. Pada simulasi, STSMC menghapus error steady-state SMC dan menahan error lebih kecil saat ada arus. Di kolam, SMC, STSMC, dan PD berhasil menahan ROV di depan tag, dan SMC memberi RMS error surge terkecil, yaitu 8~cm. Sway menjadi sumbu terlemah untuk semua controller. Perbedaan antar-controller di air lebih kecil daripada di simulasi, dan penyebabnya dibahas di bagian analisis hasil.
+\end{abstract}
+
+\begin{IEEEkeywords}
+ROV, sliding mode control, super-twisting, visual servoing, AprilTag, ArduSub
+\end{IEEEkeywords}
+
+% =====================================================================
+\section{Introduction}
+ROV untuk dokumentasi arkeologi bawah air perlu menahan posisinya di depan objek walaupun diganggu arus, tarikan tether, dan selisih buoyancy. ROV SUPRI dalam proyek DEEP-UNDER ROV sudah memiliki sistem IBVS: kamera stereo mendeteksi AprilTag, unscented Kalman filter (UKF) bawaan sistem IBVS mengestimasi posisi dan kecepatan dari tag dan IMU, lalu controller menggerakkan thruster lewat Pixhawk.
+
+\subsection{Studi literatur}
+SMC sudah lama dipakai pada kendaraan bawah air karena tahan terhadap ketidakpastian parameter hidrodinamika. Yoerger dan Slotine~\cite{yoerger} menerapkan SMC untuk kendali trajektori kendaraan bawah air, dan Healey dan Lienard~\cite{healey} memakai SMC multivariabel untuk diving dan steering AUV. Dasar teori SMC dan boundary layer untuk mengurangi chattering dirangkum oleh Slotine dan Li~\cite{slotine}. Algoritma super-twisting~\cite{levant} menghasilkan sinyal kendali kontinu dengan konvergensi dalam waktu terbatas, dan fungsi Lyapunov strict untuknya diberikan oleh Moreno dan Osorio~\cite{moreno}. Rangkuman SMC orde tinggi ada di~\cite{shtessel}. Model dinamika ROV mengikuti Fossen~\cite{fossen}, dan parameter BlueROV2 tersedia di~\cite{vonbenzon}. Untuk umpan balik, IBVS~\cite{chaumette} memakai error fitur gambar secara langsung, dan AprilTag~\cite{olson} menyediakan empat pojok tag sebagai fitur yang andal.
+
+\subsection{Gap analysis}
+Ada dua celah pada sistem SUPRI. Pertama, translasi dikendalikan PD ditambah kompensasi model. PD ini bekerja baik pada kondisi nominal, tetapi ketahanannya terhadap gangguan dan error model belum dianalisis secara formal. Kedua, SMC baru ada di gerak rotasi: pekerjaan tim sebelumnya membuat SMC attitude (roll, pitch, yaw) di firmware. Belum ada controller translasi berbasis SMC atau STSMC yang memakai error pose IBVS, berjalan di atas firmware ArduSub tanpa modifikasi, dan diuji di air pada SUPRI.
+
+\subsection{Kontribusi}
+\begin{enumerate}
+  \item Penurunan SMC dan STSMC translasi untuk error pose IBVS, dengan bukti Lyapunov untuk SMC dan syarat gain STSMC dari fungsi Lyapunov Moreno dan Osorio.
+  \item Pengujian bertahap dari simulasi MATLAB dan Gazebo sampai uji kolam.
+  \item Perbandingan SMC, STSMC, dan PD di ROV sungguhan.
+\end{enumerate}
+
+% =====================================================================
+\section{System Description}
+
+\subsection{Sistem ROV}
+ROV SUPRI memakai enam thruster, Pixhawk dengan firmware ArduSub~4.5.7, dan Raspberry Pi dengan ROS~2 Jazzy. Kamera stereo Intel RealSense mendeteksi empat pojok AprilTag~\cite{olson}, dan kedalaman tiap pojok diperoleh dari stereo. Controller mengirim perintah ke Pixhawk sebagai RC override lewat MAVROS. Alur lengkapnya ada di Gambar~\ref{fig:arsitektur}.
+
+\begin{figure*}[t]
+\centering
+\resizebox{\textwidth}{!}{\input{diagram/alur_sistem.tex}}
+\caption{Alur sistem dari kamera sampai gerak ROV.}
+\label{fig:arsitektur}
+\end{figure*}
+
+\begin{figure*}[t]
+\centering
+\resizebox{\textwidth}{!}{\input{diagram/loop_rotasi.tex}}
+\caption{Loop rotasi di Pixhawk pada mode STABILIZE.}
+\label{fig:rotasi}
+\end{figure*}
+
+\subsection{Model dinamika}
+Dinamika ROV mengikuti model Fossen~\cite{fossen} dalam body frame:
+\begin{equation}\label{eq:plant}
+  \vect M\dot{\vect\nu} + \vect C(\vect\nu)\vect\nu + \vect D(\vect\nu)\vect\nu + \vect g(\vect\eta) = \vect\tau + \vect d,
+\end{equation}
+dengan $\vect\nu = [\vect\nu_1^\top\ \vect\nu_2^\top]^\top$ body velocity ($\vect\nu_1 = [u\ v\ w]^\top$ translasi, $\vect\nu_2 = [p\ q\ r]^\top$ angular rate), $\vect\eta$ pose, $\vect M = \vect M_{RB} + \vect M_A$ massa rigid body ditambah added mass, $\vect C = \vect C_{RB} + \vect C_A$ Coriolis dan sentripetal, $\vect D$ damping linear dan kuadratik, $\vect g$ gaya buoyancy dan berat, dan $\vect d$ gabungan gangguan dan error model. Massa, volume, dan dimensi diambil dari CAD SUPRI. Added mass dan damping SUPRI belum pernah diukur, sehingga pada simulasi nilainya diskalakan dari BlueROV2~\cite{vonbenzon} berdasarkan volume dan luas penampang SUPRI.
+
+\subsection{Pemisahan rotasi dan translasi}
+Pada mode STABILIZE, Pixhawk menahan roll, pitch, dan yaw dengan attitude controller di firmware (Gambar~\ref{fig:rotasi}). Kanal heave, surge, dan sway diteruskan langsung ke mixer. Bila roll dan pitch dijaga kecil ($\phi,\theta\approx 0$) dan angular rate kecil, gaya berat dan buoyancy tidak bocor ke sumbu translasi, dan suku Coriolis yang membuat coupling antara rotasi dan translasi bisa diabaikan. Sudut yaw tidak muncul di persamaan ini karena model ditulis di body frame, tetapi heading terhadap tag tetap perlu dijaga agar tag tetap terlihat oleh kamera. Dengan begitu, \eqref{eq:plant} untuk translasi menjadi tiga persamaan terpisah:
+\begin{equation}\label{eq:plant3}
+  m_i\dot\nu_i = \tau_i - d_{l,i}\nu_i - d_{q,i}|\nu_i|\nu_i + d_i, \qquad i\in\{u,v,w\}.
+\end{equation}
+Sisa coupling rotasi dan error model ikut masuk ke $d_i$, yang kemudian ditangani oleh controller robust. Dengan cara ini controller translasi dapat dirancang terpisah tanpa mengubah firmware.
+
+% =====================================================================
+\section{Problem Formulation}
+
+\subsection{Error pose translasi dari IBVS}
+Fitur $\vect s\in\mathbb R^{12}$ adalah koordinat piksel dan kedalaman keempat pojok tag, dan errornya $\vect e = \vect s - \vect s^*$ dengan $\vect s^*$ posisi pojok saat ROV berada 1,5~m tegak lurus di depan tag. Dengan interaction matrix~\cite{chaumette} terhadap body velocity,
+\begin{equation}\label{eq:edot}
+  \dot{\vect e} = \Le\vect\nu = \Lt\vect\nu_1 + \Lr\vect\nu_2, \qquad \Lt,\Lr\in\mathbb R^{12\times 3}.
+\end{equation}
+Error 12 fitur diproyeksikan menjadi error pose translasi dengan damped least squares, yaitu $\xt$ yang meminimumkan $\|\vect e - \Lt\xt\|^2 + \mu^2\|\xt\|^2$:
+\begin{equation}\label{eq:eps}
+\begin{split}
+  \xt &= \Lt^{+}\vect e, \qquad \mu = 10^{-3},\\
+  \Lt^{+} &= \big(\Lt^\top\Lt + \mu^2\vect I_{3\times 3}\big)^{-1}\Lt^\top,
+\end{split}
+\end{equation}
+dengan $\xt = [\tilde x_u\ \tilde x_v\ \tilde x_w]^\top$ posisi ROV dikurangi posisi target di body frame, dalam meter. Hanya tiga kolom translasi yang dipakai karena rotasi ditahan STABILIZE. Bila keenam kolom dipakai, sebagian error fitur akan dibaca sebagai error rotasi yang tidak dikoreksi controller translasi. Di dekat target dan selama $\vect\nu_2$ kecil, $\dot{\xt}\approx\vect\nu_1$. Mulai bagian ini $\vect\nu$, $\vect\tau$, dan $\vect d$ hanya berisi tiga komponen translasi.
+
+\subsection{Rumusan masalah}
+Diberikan plant~\eqref{eq:plant3} dengan gangguan $d_i$ yang tidak diketahui tetapi terbatas, $|d_i|\le \bar d_i$, dan untuk STSMC lajunya juga terbatas, $|\dot d_i|\le L_i$. Rancang gaya $\vect\tau$ dari $\xt$ dan kecepatan estimasi UKF $\nuh$ sehingga $\xt\to\vect 0$, atau ke himpunan kecil di sekitar nol, dengan batasan berikut:
+\begin{enumerate}
+  \item firmware ArduSub tidak diubah, sehingga $\vect\tau$ dikirim sebagai perintah RC override dengan PWM 1100--1900;
+  \item roll, pitch, dan yaw ditahan oleh mode STABILIZE;
+  \item laju loop di ROV rendah karena dibatasi kamera dan UKF.
+\end{enumerate}
+Tujuan penelitian ini adalah (T1) merancang SMC dan STSMC translasi dengan jaminan kestabilan, (T2) memvalidasinya di simulasi dengan gangguan arus, dan (T3) membandingkannya dengan PD di ROV SUPRI.
+
+% =====================================================================
+\section{Controller Design}
+Dua controller yang dirancang adalah SMC dan STSMC. Keduanya memakai sliding variable dan equivalent control yang sama:
+\begin{align}
+  \vect\sigma &= \nuh + \vect\Lambda\xt, \label{eq:sigma}\\
+  \vect\tau_{eq} &= \vect C(\nuh)\nuh + \vect D(\nuh)\nuh - \vect M\vect\Lambda\nuh,
+\end{align}
+dengan $\vect\Lambda = \mathrm{diag}(\lambda_1,\lambda_2,\lambda_3)$ gain sliding surface tiap sumbu. Saat $\vect\sigma = \vect 0$ tercapai, error berkurang secara eksponensial menuju nol dengan konstanta waktu $1/\lambda$. Gaya total adalah $\vect\tau = \vect\tau_{eq} + \vect\tau_{sw}$, dan kedua controller hanya berbeda pada suku switching $\vect\tau_{sw}$, yaitu bagian yang mendorong $\vect\sigma$ ke nol dan melawan gangguan. Gambar~\ref{fig:translasi} menunjukkan block diagram loop translasi lengkapnya.
+
+\begin{figure*}[t]
+\centering
+\resizebox{\textwidth}{!}{\input{diagram/loop_translasi.tex}}
+\caption{Loop kendali translasi IBVS.}
+\label{fig:translasi}
+\end{figure*}
+
+\subsection{SMC}\label{sec:smc}
+Bentuk dasar SMC~\cite{slotine} adalah
+\begin{equation}\label{eq:smcdasar}
+  \tau_{sw,i} = -\rho_i\,\sign(\sigma_i),
+\end{equation}
+yaitu gaya sebesar $\rho_i$ yang arahnya selalu melawan $\sigma_i$, sehingga ROV selalu didorong kembali ke sliding surface.
+
+Dengan fungsi Lyapunov $V = \tfrac12\vect\sigma^\top\vect M\vect\sigma$, substitusi model dan \eqref{eq:smcdasar} memberi
+\begin{equation}
+  \dot V \le -\textstyle\sum_i(\rho_i - |d_i|)\,|\sigma_i| .
+\end{equation}
+Bila $\rho_i > |d_i|_{\max}$, $\dot V$ selalu negatif, sehingga $\vect\sigma$ pasti mencapai nol dalam waktu terbatas walaupun nilai gangguan tidak diketahui.
+
+Fungsi $\sign(\sigma)$ melompat dari $-\rho$ ke $+\rho$ setiap kali $\sigma$ melewati nol, sehingga thruster bergetar (chattering). Karena itu $\sign(\sigma)$ diganti fungsi yang landai di dekat nol dengan lebar boundary layer $\phi$:
+\begin{equation}\label{eq:smc}
+  \tau_{sw,i} = -\rho_i\frac{\sigma_i}{|\sigma_i| + \phi_i}.
+\end{equation}
+Untuk $|\sigma|$ besar fungsi ini sama dengan $\sign(\sigma)$, sedangkan untuk $|\sigma|$ kecil perubahannya halus. Harganya, bila ada gangguan tetap masih tersisa error kecil yang sebanding dengan $\phi$. Persamaan~\eqref{eq:smc} inilah yang diimplementasikan.
+
+\subsection{Super-twisting SMC}
+SMC dengan boundary layer masih menyisakan error kecil saat ada gangguan tetap. STSMC~\cite{levant,moreno} mengatasinya dengan suku switching
+\begin{equation}\label{eq:sta}
+  \tau_{sw,i} = - k_{1,i}|\sigma_i|^{1/2}\sign(\sigma_i) + z_i, \qquad \dot z_i = -k_{2,i}\sign(\sigma_i),
+\end{equation}
+dengan $k_{1,i}$ dan $k_{2,i}$ gain yang diatur untuk tiap sumbu. Suku pertama mendorong $\sigma_i$ ke nol, dan karena memakai akar, gayanya mengecil dengan halus saat $\sigma_i$ mendekati nol. Suku kedua, $z_i$, adalah integral dari $\sign(\sigma_i)$. Bagian yang melompat disimpan di dalam integral, sehingga gaya keluarannya tetap kontinu tanpa perlu boundary layer. Selama ada gangguan tetap, $z_i$ terus bertambah sampai besarnya sama dengan gangguan lalu membatalkannya, sehingga error akhirnya nol.
+
+Fungsi Lyapunov pada SMC tidak bisa dipakai untuk STSMC karena suku akar tidak mulus di $\sigma = 0$. Moreno dan Osorio~\cite{moreno} memberikan fungsi Lyapunov khusus yang membuktikan $\sigma_i$ mencapai nol dalam waktu terbatas, dengan syarat laju perubahan gangguan terbatas, $|\dot d_i|\le L_i$, serta $k_1$ dan $k_2$ cukup besar terhadap $L_i$. Karena $z_i$ adalah integral, nilainya dapat menumpuk berlebihan saat thruster jenuh (windup), sehingga $z_i$ dibatasi dengan anti-windup.
+
+Penurunan lengkap kedua controller ada di~\cite{penurunan}.
+
+% =====================================================================
+\section{Simulation and Experiments}
+Controller diuji dalam empat tahap yang makin dekat ke ROV sungguhan. Tiap tahap memakai model dan gain yang berbeda, seperti dirangkum di Tabel~\ref{tab:tahap}, sehingga angka error antar-tahap tidak bisa dibandingkan langsung. Simulasi 3-DOF memakai umpan balik posisi langsung tanpa model rotasi, sedangkan tahap lain memakai AprilTag dan mode STABILIZE. Kode controller dan berkas simulasi disimpan di repository GitHub DEEP-UNDER ROV, \url{https://github.com/DEEP-UNDER-ROV}. Simulasi Gazebo memakai paket \texttt{supri\_gz} dan firmware \texttt{Ardusupri} dari organisasi yang sama.
+
+\begin{table}[H]
+\centering
+\caption{Perbedaan keempat tahap pengujian.}
+\label{tab:tahap}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+Tahap & Plant & Laju & Gain SMC & Gain STSMC \\
+\midrule
+MATLAB 3-DOF & \makecell[tl]{Fossen 3-DOF \\ 26,6~kg} & 400~Hz & \makecell[tl]{$\rho = 25$ \\ $\phi = 0,05$ \\ $\lambda = 1,2$} & \makecell[tl]{$k_1 = 12$ \\ $k_2 = 8$ \\ $\lambda = 1,2$} \\
+\addlinespace[3pt]
+\makecell[tl]{MATLAB \\ IBVS 6-DOF} & \makecell[tl]{Fossen 6-DOF \\ 18,5~kg} & 100~Hz & \makecell[tl]{$\rho = 10$ \\ $\phi = 0,2$ \\ $\lambda = 0,5$} & \makecell[tl]{$k_1 = 3$ \\ $k_2 = 2$ \\ $\lambda = 1$} \\
+\addlinespace[3pt]
+\makecell[tl]{Gazebo + \\ ArduSub SITL} & \makecell[tl]{Gazebo \\ 18,5~kg} & 30--40~Hz & \makecell[tl]{$\rho = 6$ \\ $\phi = 0,2$ \\ $\lambda = 0,5$} & \makecell[tl]{$k_1 = 1$ \\ $k_2 = 0,7$ \\ $\lambda = 1$} \\
+\addlinespace[3pt]
+Uji kolam & \makecell[tl]{ROV SUPRI \\ asli} & 6,5~Hz & \makecell[tl]{$\rho = 18/11/18$ \\ $\phi = 1$ \\ $\lambda = 0,5$} & \makecell[tl]{$k_1 = 3,6/2,2/3,6$ \\ $\lambda = 0,5$} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Simulasi MATLAB 3-DOF}
+Model Simulink 3-DOF (surge, sway, heave) memakai massa badan dari CAD dan added mass serta damping yang diskalakan dari BlueROV2. ROV diminta bergerak ke $(3, 2, 1,5)$~m dengan referensi polinomial, lalu diuji pada tujuh skenario. Hasilnya pada Tabel~\ref{tab:matlab} dan Gambar~\ref{fig:matlab}.
+
+\begin{table}[H]
+\centering
+\caption{Simulasi 3-DOF, error akhir (mm).}
+\label{tab:matlab}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & \multicolumn{2}{c}{Surge} & \multicolumn{2}{c}{Sway} & \multicolumn{2}{c}{Heave} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Skenario & SMC & STSMC & SMC & STSMC & SMC & STSMC \\
+\midrule
+C1 tether + buoyancy & 7,0 & 0 & 4,4 & 0 & 1,9 & 0 \\
+C2 arus step & 14,3 & 0 & 4,4 & 0 & 1,9 & 0 \\
+C3 arus sinus & 13,4 & 0 & 4,4 & 0 & 1,9 & 0 \\
+C4 error model & 7,0 & 0 & 4,4 & 0 & 1,9 & 0 \\
+C5 manuver cepat & 7,0 & 0 & 4,4 & 0 & 1,9 & 0 \\
+C6 noise & 8,6 & 0,6 & 5,5 & 0,1 & 2,7 & 0,6 \\
+C7 noise + delay & 8,5 & 0,6 & 5,4 & 0,1 & 2,7 & 0,7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+STSMC menghilangkan error steady-state di semua skenario gangguan. Pada arus step, SMC tertahan 14~mm sedangkan STSMC kembali ke nol (Gambar~\ref{fig:matlab}a). Dengan noise sensor, ripple gaya perintah STSMC 3,9~N dibanding 21~N pada SMC. Kelemahannya muncul pada manuver cepat (C5): walaupun error akhirnya tetap nol, integral $z$ mengalami windup sehingga STSMC overshoot 8\% dengan error maksimum surge 240~mm, dibanding 93~mm pada SMC. Hal ini menjadi alasan anti-windup ditambahkan pada implementasi.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\columnwidth]{gambar/matlab_skenario.png}
+\caption{Simulasi 3-DOF: (a) arus step, (b) manuver cepat, (c) noise sensor, dan (d) gaya perintah saat noise.}
+\label{fig:matlab}
+\end{figure}
+
+\subsection{Simulasi MATLAB IBVS 6-DOF}
+Tahap kedua memindahkan kode controller ROS ke MATLAB dan menutup loop dari error IBVS seperti di ROV, dengan kamera 30~Hz dan Pixhawk STABILIZE dimodelkan. Arus 0,5~m/s diberikan dari samping (S2), ke arah tag (S3), dan vertikal 0,3~m/s (S4). Arus mulai pada $t = 5$~s, sedangkan pada S1 ROV mulai 0,5~m dari target.
+
+\begin{table}[H]
+\centering
+\caption{Simulasi IBVS 6-DOF, error (m).}
+\label{tab:ibvs}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & \multicolumn{2}{c}{SMC} & \multicolumn{2}{c}{STSMC} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Skenario & Maks. & Akhir & Maks. & Akhir \\
+\midrule
+S1 tanpa arus & 0,19 & 0,17 & 0,09 & 0,04 \\
+S2 arus samping 0,5~m/s & 0,22 & 0,21 & 0,12 & 0,05 \\
+S3 arus ke tag 0,5~m/s & 0,50 & 0,50 & 0,22 & 0,09 \\
+S4 arus vertikal 0,3~m/s & 0,54 & 0,53 & 0,15 & 0,04 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+STSMC menahan error maksimum di bawah 0,25~m di semua skenario, sedangkan SMC sampai 0,54~m (Tabel~\ref{tab:ibvs} dan Gambar~\ref{fig:ibvs}). SMC dengan $\phi = 0,2$ tertahan pada error akhir yang hampir sama dengan error maksimumnya, sesuai sisa error akibat boundary layer yang dijelaskan di Bagian~\ref{sec:smc}. PD bawaan dengan gain aslinya gagal menahan posisi pada simulasi ini.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\columnwidth]{gambar/ibvs6dof.png}
+\caption{Simulasi IBVS 6-DOF: error posisi terhadap waktu.}
+\label{fig:ibvs}
+\end{figure}
+
+\subsection{Simulasi Gazebo dengan ArduSub SITL}
+Tahap ketiga menjalankan kode ROS yang sama dengan Gazebo dan firmware ArduSub SITL, sehingga jalur MAVROS dan Pixhawk ikut diuji (Gambar~\ref{fig:gazebo}a). Skenario arusnya sama dengan simulasi MATLAB IBVS 6-DOF, dan hasilnya ada di Tabel~\ref{tab:gazebo}. Tanpa arus, SMC berakhir 0,09~m dari target, STSMC 0,39--0,77~m, dan PD bawaan 0,68~m. Dengan arus samping, hasil SMC dan STSMC tidak konsisten antar-run (0,13--0,87~m). Dengan arus vertikal hanya SMC yang bertahan, dan dengan arus ke arah tag semua controller kehilangan tag. Model Gazebo memiliki skala gaya thruster 4--5 kali lebih besar dari model MATLAB dan tidak memiliki restoring moment, sehingga tahap ini dipakai terutama untuk memeriksa alur perangkat lunak dan tanda arah, bukan untuk membandingkan controller. Uji kolam dilakukan tanpa arus buatan, sesuai kondisi S1, dan pada S1 ketiga controller berhasil menjaga tag tetap terlihat sampai akhir run.
+
+\begin{table}[H]
+\centering
+\caption{Simulasi Gazebo, error akhir (m).}
+\label{tab:gazebo}
+\footnotesize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Skenario & SMC & STSMC & PD \\
+\midrule
+S1 tanpa arus & 0,09 & 0,39--0,77 & 0,68 \\
+S2 arus samping 0,5~m/s & 0,68--0,87 & 0,13 / tag hilang & 0,73 \\
+S3 arus ke tag 0,5~m/s & tag hilang & tag hilang & tag hilang \\
+S4 arus vertikal 0,3~m/s & 0,67 & tag hilang & tag hilang \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\columnwidth]{gambar/gazebo.png}
+\caption{Simulasi Gazebo: (a) tampilan Gazebo, (b) SMC dan (c) STSMC pada satu run S1.}
+\label{fig:gazebo}
+\end{figure}
+
+\subsection{Uji kolam}
+
+Uji dilakukan di Kolam Saraga. ROV ditempatkan sekitar 1,5~m di depan AprilTag di dinding kolam, lalu di-arm pada mode STABILIZE dan dibiarkan menahan posisi. Setiap run direkam dengan rosbag.
+
+Uji hari pertama dipakai untuk menyetel gain dan memeriksa alur perintah. Gain awal terlalu kecil sehingga error tertahan sampai 67~cm, sedangkan gain terlalu besar membuat tag hilang 30--50\% waktu. Setelah penyetelan, SMC membawa error dari $-51/-7/+28$~cm ke $-3/-7/+2$~cm dalam 35~s.
+
+Sebagai pembanding digunakan controller PD dengan kompensasi model yang sama. Gain tiap controller ada di catatan Tabel~\ref{tab:kolam}. Tiap controller diuji tiga run, dinilai pada 90 detik pertama setelah arm. Perbandingan berikut berlaku pada gain yang diuji, bukan sifat umum tiap controller. Hasilnya ada di Tabel~\ref{tab:kolam}, Gambar~\ref{fig:rms}, dan Gambar~\ref{fig:waktu}.
+
+\begin{table}[H]
+\centering
+\caption{Hasil uji kolam (rata-rata tiga run, surge/sway/heave).}
+\label{tab:kolam}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & RMS error & Error maks. & Effort & Perubahan \\
+Controller & (cm) & (cm) & (PWM) & (PWM) \\
+\midrule
+SMC & 8/25/13 & 21/63/32 & 100/124/177 & 75/63/107 \\
+STSMC & 15/28/13 & 35/56/33 & 70/74/112 & 50/40/72 \\
+PD & 12/25/15 & 34/65/49 & 90/98/133 & 65/52/84 \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+\parbox{\columnwidth}{\scriptsize\raggedright Gain SMC $\rho = 18/11/18$ dan $\phi = 1$, STSMC $k_1 = 3,6/2,2/3,6$, PD $K_p = 4,5/2,75/4,5$ dan $K_d = 9/5,5/9$. Nilai PWM mengikuti perintah RC: netral 1500, rentang 1100--1900. Effort = RMS simpangan PWM dari netral. Perubahan = rata-rata perubahan PWM antar-sampel (ukuran chattering).}
+\end{table}
+
+Di surge, SMC paling rapat dengan RMS 8~cm. Di sway, semua controller setara sekitar 25~cm, dan sway menjadi sumbu terlemah. Di heave, SMC dan STSMC sekitar 13~cm, sedangkan PD paling lemah (RMS 15~cm, puncak 49~cm). STSMC memakai control effort sekitar 30\% lebih kecil dan perintahnya paling halus, dengan harga error surge dua kali lipat.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\columnwidth]{gambar/rms_controller_v.png}
+\caption{RMS error tiap run (titik) dan rata-ratanya (garis).}
+\label{fig:rms}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\columnwidth]{gambar/galat_waktu.png}
+\caption{Error terhadap waktu untuk satu run tiap controller.}
+\label{fig:waktu}
+\end{figure}
+
+Gambar~\ref{fig:sway} menunjukkan error sway pada run yang sama dengan Gambar~\ref{fig:waktu}, bersama saat kedua motor pada pasangan thruster diagonal (motor 3 dan 6, atau 4 dan 5) berada di batas PWM. Pada SMC dan STSMC, hanyut ke samping sering terjadi bersamaan dengan jenuhnya pasangan motor tersebut, dan arah hanyutnya mengikuti pasangan yang jenuh. Saat jenuh, Pixhawk memakai 90--200 dari ruang PWM untuk melawan torsi roll/pitch tetap, sehingga perintah sway bisa terpotong. Pada PD, jenuh jarang terjadi (sekitar 8\% waktu), tetapi hanyut tetap muncul, sehingga saturasi bukan satu-satunya penyebab error sway.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\columnwidth]{gambar/sway_jenuh.png}
+\caption{Error sway dan saat pasangan motor diagonal jenuh (merah: motor 3 dan 6, biru: motor 4 dan 5).}
+\label{fig:sway}
+\end{figure}
+
+Estimator gaya gangguan dari tim state estimation~\cite{zia} juga ikut direkam di semua run. Kompensasi gangguan dari estimator ini sudah dicoba pada dua run, tetapi belum berhasil: nilai gangguan yang diestimasi masih mengikuti perintah controller, sehingga belum dapat dipakai untuk kompensasi.
+
+\subsection{Analisis hasil}
+Simulasi memprediksi STSMC jauh lebih baik dari SMC, tetapi di kolam SMC lebih rapat di surge, sedangkan STSMC lebih halus. Ada tiga perbedaan yang menjelaskan hal ini. Pertama, pada uji kolam STSMC dijalankan tanpa suku integral untuk menghindari windup saat thruster jenuh, sehingga error steady-state belum dihapus seperti di simulasi. Kedua, laju controller di ROV hanya sekitar 6,5~Hz karena UKF Python berjalan di satu thread, sedangkan simulasi berjalan 100--400~Hz. Pada laju ini perbedaan halus antar-controller tertutup oleh delay. Ketiga, model simulasi adalah pendekatan dari ROV asli: parameter hidrodinamika diskalakan dari BlueROV2, dan saturasi thruster akibat torsi roll/pitch belum dimodelkan. Selain itu, tiap controller baru diuji tiga kali tanpa arus buatan, sehingga ketahanan terhadap arus belum diuji di kolam.
+
+% =====================================================================
+\section{Conclusion}
+Tujuan T1 tercapai. SMC dan STSMC translasi diturunkan untuk error pose IBVS: kestabilan SMC dibuktikan dengan fungsi Lyapunov, dan syarat gain STSMC diturunkan dari fungsi Lyapunov Moreno dan Osorio. Keduanya dijalankan di ROV SUPRI tanpa mengubah firmware.
+
+Tujuan T2 tercapai. Pada simulasi, STSMC menghapus error steady-state dan menahan error maksimum di bawah 0,25~m pada arus 0,5~m/s, sedangkan SMC menyisakan error akibat boundary layer. Simulasi Gazebo tidak konsisten antar-run, sehingga hanya dipakai untuk memeriksa alur perangkat lunak.
+
+Tujuan T3 tercapai sebagian. Di kolam, ketiga controller berhasil menahan ROV di depan tag. SMC memberi error surge terkecil pada gain yang diuji (RMS 8~cm) dengan tag terlihat 100\%, sedangkan error sway sekitar 25~cm muncul di semua controller. Keunggulan STSMC di simulasi belum terlihat di kolam karena STSMC dijalankan tanpa suku integral, laju controller hanya sekitar 6,5~Hz, dan saturasi thruster belum dimodelkan. Ketahanan terhadap arus juga belum diuji di air karena uji kolam dilakukan tanpa arus buatan dan tiap controller baru diuji tiga kali.
+
+Penelitian selanjutnya disarankan untuk (1)~menaikkan laju controller dengan memindahkan UKF ke thread terpisah, (2)~menguji STSMC dengan suku integral, (3)~mencari sumber torsi roll/pitch yang menjenuhkan thruster, (4)~menguji ketahanan terhadap arus buatan, dan (5)~melanjutkan pengujian kompensasi gangguan bersama tim state estimation.
+
+% =====================================================================
+\section*{Acknowledgment}
+\textit{Penggunaan AI.} Penelitian dan penulisan paper ini dibantu asisten AI Claude (Anthropic) melalui claude.ai dan Claude Code. AI menulis sebagian kode controller ROS~2, skrip simulasi MATLAB dan Gazebo, serta skrip analisis data rosbag, membantu memeriksa penurunan, dan membuat block diagram serta grafik. Penulis memeriksa dan menguji keluaran AI sebelum dipakai.
+
+\textit{Kontribusi personel.} Izzuddin Ar Rofi mengerjakan penurunan awal serta model dan simulasi MATLAB/Simulink. Muhammad Fauzan Syarif memasang dan menjalankan controller di ROV SUPRI, menjalankan simulasi Gazebo, melakukan uji darat, dan mengolah data mentah dari uji kolam. Pekerjaan selain yang disebutkan di atas dikerjakan bersama oleh kedua penulis.
+
+% =====================================================================
+\begin{thebibliography}{12}
+
+\bibitem{fossen}
+T.~I. Fossen, \emph{Handbook of Marine Craft Hydrodynamics and Motion Control}, 2nd~ed. Hoboken, NJ, USA: Wiley, 2021.
+
+\bibitem{yoerger}
+D.~R. Yoerger and J.-J.~E. Slotine, ``Robust trajectory control of underwater vehicles,'' \emph{IEEE J. Ocean. Eng.}, vol.~10, no.~4, pp.~462--470, 1985.
+
+\bibitem{healey}
+A.~J. Healey and D.~Lienard, ``Multivariable sliding mode control for autonomous diving and steering of unmanned underwater vehicles,'' \emph{IEEE J. Ocean. Eng.}, vol.~18, no.~3, pp.~327--339, 1993.
+
+\bibitem{slotine}
+J.-J.~E. Slotine and W.~Li, \emph{Applied Nonlinear Control}. Englewood Cliffs, NJ, USA: Prentice Hall, 1991.
+
+\bibitem{levant}
+A.~Levant, ``Sliding order and sliding accuracy in sliding mode control,'' \emph{Int. J. Control}, vol.~58, no.~6, pp.~1247--1263, 1993.
+
+\bibitem{moreno}
+J.~A. Moreno and M.~Osorio, ``Strict Lyapunov functions for the super-twisting algorithm,'' \emph{IEEE Trans. Autom. Control}, vol.~57, no.~4, pp.~1035--1040, 2012.
+
+\bibitem{shtessel}
+Y.~Shtessel, C.~Edwards, L.~Fridman, and A.~Levant, \emph{Sliding Mode Control and Observation}. New York, NY, USA: Birkh\"auser, 2014.
+
+\bibitem{chaumette}
+F.~Chaumette and S.~Hutchinson, ``Visual servo control, Part I: Basic approaches,'' \emph{IEEE Robot. Autom. Mag.}, vol.~13, no.~4, pp.~82--90, 2006.
+
+\bibitem{olson}
+E.~Olson, ``AprilTag: A robust and flexible visual fiducial system,'' in \emph{Proc. IEEE Int. Conf. Robot. Autom. (ICRA)}, 2011, pp.~3400--3407.
+
+\bibitem{vonbenzon}
+M.~von Benzon, F.~F. S{\o}rensen, E.~Uth, J.~Jouffroy, J.~Liniger, and S.~Pedersen, ``An open-source benchmark simulator: Control of a BlueROV2 underwater robot,'' \emph{J. Mar. Sci. Eng.}, vol.~10, no.~12, Art.~no.~1898, 2022.
+
+\bibitem{zia}
+Tim PKK State Estimation, ``Estimasi gaya gangguan translasi pada UKF,'' Tim PKK DEEP-UNDER ROV, laporan internal, 2026.
+
+\bibitem{penurunan}
+M.~F. Syarif and I.~A. Rofi, ``Penurunan hukum kendali SMC dan STSMC untuk kendali translasi ROV SUPRI berbasis IBVS,'' Tim PKK DEEP-UNDER ROV, laporan internal, Des. 2026.
+
+\end{thebibliography}
+
+\end{document}

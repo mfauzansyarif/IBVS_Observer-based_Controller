@@ -1,0 +1,1 @@
+# colcon: jangan bangun paket di folder ini dari workspace ROV (pasang lewat deploy-rov/buat_ws_smc.sh)

@@ -1,0 +1,44 @@
+% Diagram C: loop kendali translasi IBVS (SMC / STSMC), gaya sama dengan Gambar 1
+\begin{tikzpicture}[
+  blk/.style={draw, rectangle, align=center, font=\small, minimum height=11mm, minimum width=22mm, inner sep=3pt},
+  sum/.style={draw, circle, inner sep=0pt, minimum size=5mm},
+  arr/.style={-{Stealth[length=2mm]}, thick},
+  lbl/.style={font=\small},
+  node distance=10mm and 9mm]
+\coordinate (start);
+\node[sum, right=10mm of start] (s1) {};
+\node[blk, right=of s1] (dls) {DLS\\projection};
+\node[blk, right=of dls] (sig) {Sliding\\surface};
+\node[blk, right=of sig] (ctl) {SMC / STSMC};
+\node[sum, right=of ctl] (s2) {};
+\node[blk, right=of s2] (pwm) {Force to\\PWM};
+\node[blk, right=of pwm] (px) {Pixhawk\\STABILIZE};
+\node[blk, right=of px] (rov) {ROV};
+\node[blk, below=of sig] (ukf) {UKF};
+\node[blk] (eq) at (s2 |- ukf) {Model\\compensation};
+\node[blk, below=of rov] (cam) {Camera +\\AprilTag};
+
+\node[font=\scriptsize] at ([xshift=-2mm,yshift=-2.6mm]s1.west) {$-$};
+\node[font=\scriptsize] at ([xshift=2mm,yshift=-3mm]s1.south) {$+$};
+\node[font=\scriptsize] at ([xshift=-2mm,yshift=-2.6mm]s2.west) {$+$};
+\node[font=\scriptsize] at ([xshift=2mm,yshift=-3mm]s2.south) {$+$};
+
+\draw[arr] (start) -- node[above, lbl]{$\mathbf s^*$} (s1);
+\draw[arr] (s1) -- node[above, lbl]{$\mathbf e$} (dls);
+\draw[arr] (dls) -- node[above, lbl]{$\tilde{\mathbf x}$} (sig);
+\draw[arr] (sig) -- node[above, lbl]{$\boldsymbol\sigma$} (ctl);
+\draw[arr] (ctl) -- node[above, lbl]{$\boldsymbol\tau_{sw}$} (s2);
+\draw[arr] (eq) -- node[left, lbl]{$\boldsymbol\tau_{eq}$} (s2);
+\draw[arr] (s2) -- node[above, lbl]{$\boldsymbol\tau$} (pwm);
+\draw[arr] (pwm) -- node[above, lbl]{$\delta_{3,5,6}$} (px);
+\draw[arr] (px) -- node[above, lbl]{$\boldsymbol\tau$} (rov);
+\draw[arr] (rov) -- node[right, lbl]{$\boldsymbol\eta$} (cam);
+\draw[arr] (ukf) -- node[left, lbl]{$\hat{\boldsymbol\nu}_B$} (sig);
+\draw[arr] (ukf) -- node[above, lbl]{$\hat{\boldsymbol\nu}_B$} (eq);
+\coordinate (low) at ([yshift=-8mm]cam.south);
+\draw[thick] (cam.south) -- (low);
+\draw[arr] (low) -| node[pos=0.3, below, lbl]{$\mathbf s$, IMU} (ukf.south);
+\coordinate (j) at (low -| ukf.south);
+\fill (j) circle (0.7mm);
+\draw[arr] (j) -| node[pos=0.85, left, lbl]{$\mathbf s$} (s1.south);
+\end{tikzpicture}

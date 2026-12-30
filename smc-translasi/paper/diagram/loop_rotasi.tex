@@ -1,0 +1,37 @@
+% Diagram B: loop rotasi di Pixhawk (mode STABILIZE), gaya sama dengan Gambar 1
+\begin{tikzpicture}[
+  blk/.style={draw, rectangle, align=center, font=\small, minimum height=11mm, minimum width=22mm, inner sep=3pt},
+  sum/.style={draw, circle, inner sep=0pt, minimum size=5mm},
+  arr/.style={-{Stealth[length=2mm]}, thick},
+  lbl/.style={font=\small},
+  node distance=9mm and 9mm]
+\node[blk] (in) {Attitude setpoint\\ch1, ch2, ch4};
+\node[sum, right=of in] (s1) {};
+\node[blk, right=of s1] (att) {Attitude\\controller};
+\node[sum, right=of att] (s2) {};
+\node[blk, right=of s2] (rate) {Rate\\controller};
+\node[sum, right=of rate] (s3) {};
+\node[blk, right=of s3] (mix) {Mixer};
+\node[blk, right=of mix] (thr) {Thrusters};
+\node[blk, right=of thr] (rov) {ROV};
+\node[blk, above=8mm of s3] (tr) {Translation command\\ch3, ch5, ch6};
+\node[blk, below=12mm of rate] (imu) {IMU + AHRS};
+
+\node[font=\scriptsize] at ([xshift=-2mm,yshift=-2.6mm]s1.west) {$+$};
+\node[font=\scriptsize] at ([xshift=2mm,yshift=-3mm]s1.south) {$-$};
+\node[font=\scriptsize] at ([xshift=-2mm,yshift=-2.6mm]s2.west) {$+$};
+\node[font=\scriptsize] at ([xshift=2mm,yshift=-3mm]s2.south) {$-$};
+
+\draw[arr] (in) -- node[above, lbl]{$\boldsymbol\eta_2^*$} (s1);
+\draw[arr] (s1) -- node[above, lbl]{$\mathbf e_\eta$} (att);
+\draw[arr] (att) -- node[above, lbl]{$\boldsymbol\omega^*$} (s2);
+\draw[arr] (s2) -- node[above, lbl]{$\mathbf e_\omega$} (rate);
+\draw[arr] (rate) -- node[above, lbl]{$\delta_{1,2,4}$} (s3);
+\draw[arr] (tr) -- node[right, lbl]{$\delta_{3,5,6}$} (s3);
+\draw[arr] (s3) -- node[above, lbl]{$\delta$} (mix);
+\draw[arr] (mix) -- node[above, lbl]{$\delta_{M}$} (thr);
+\draw[arr] (thr) -- node[above, lbl]{$\boldsymbol\tau$} (rov);
+\draw[arr] (rov.south) |- node[pos=0.75, above, lbl]{$\boldsymbol\eta_2, \boldsymbol\omega$} (imu.east);
+\draw[arr] (imu.west) -| node[pos=0.75, right, lbl]{$\boldsymbol\omega$} (s2.south);
+\draw[arr] ([yshift=-3mm]imu.west) -| node[pos=0.8, left, lbl]{$\boldsymbol\eta_2$} (s1.south);
+\end{tikzpicture}

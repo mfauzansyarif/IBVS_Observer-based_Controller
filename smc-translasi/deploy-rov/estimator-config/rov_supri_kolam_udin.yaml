@@ -1,0 +1,32 @@
+# DRAF konfigurasi estimator Zia untuk ROV SUPRI fisik (salinan terpisah; ~/estimator_v7 TIDAK diubah).
+# Dibuat 25 Des 2026 dari:
+#   - matriks frame UDIN (SUB_FRAME_CUSTOM) di Ardusupri branch ardusupri, sama dengan commit firmware b4892b74
+#     (salinan: AP_Motors6DOF_ardusupri_b4892b74.cpp). Tim ROV: matriks di ROV.pdf untuk frame sebelumnya.
+#   - Pixhawk nyata (QGC 25 Des): MOT_1/4/5_DIRECTION = reverse, MOT_2/3/6 = normal,
+#     SERVO1-6_FUNCTION = Motor1-6 berurutan, SERVO1-6_REVERSED = Normal.
+# Pakai di SBC:
+#   cd ~/estimator_v7/estimator && python3 ukf_gangguan_node.py --ros-args \
+#     --params-file config/rov_supri_kolam.yaml --params-file ~/deploy-rov/estimator-config/rov_supri_kolam_udin.yaml
+# (file kedua menimpa hanya tiga parameter di bawah; sisanya tetap dari config Zia)
+/**:
+  ros__parameters:
+    # Arah gaya tiap thruster saat keluaran motor positif, body FLU (x depan, y kiri, z atas), baris = T1..T6.
+    # Diturunkan dari faktor add_motor_raw_6dof(Motor, Roll, Pitch, Yaw, Throttle, Forward, Lateral):
+    #   T1, T2: Forward +1                 -> [1, 0, 0]
+    #   T3: Throttle +1, Lateral -1 (kiri) -> [0, +s, +s]     T4: Throttle +1, Lateral +1 (kanan) -> [0, -s, +s]
+    #   T5: Throttle +1, Lateral +1        -> [0, -s, +s]     T6: Throttle +1, Lateral -1         -> [0, +s, +s]
+    # s = 0,7071 menganggap thruster vektor miring 45 derajat (sama dengan model Gazebo). Ganti bila sudut asli lain.
+    # Catatan: config Zia sekarang (tata letak udin_rov Gazebo) untuk T3-T6 bernilai KEBALIKAN tepat dari baris ini
+    # (vertikal dan lateral sama-sama terbalik), dan tanda_thruster-nya semua +1.
+    arah_thruster_flu: [1.0, 0.0, 0.0,
+                        1.0, 0.0, 0.0,
+                        0.0, 0.7071068, 0.7071068,
+                        0.0, -0.7071068, 0.7071068,
+                        0.0, -0.7071068, 0.7071068,
+                        0.0, 0.7071068, 0.7071068]
+    # ArduSub: PWM = 1500 + MOT_n_DIRECTION * keluaran motor (AP_Motors6DOF.cpp baris 385), jadi gaya dari PWM
+    # yang terbaca di /mavros/rc/out harus dikali MOT_n_DIRECTION. SERVOn_REVERSED semua Normal -> tidak ada pembalik lain.
+    tanda_thruster: [-1.0, 1.0, 1.0, -1.0, -1.0, 1.0]
+    # SERVO1-6_FUNCTION = Motor1-6 -> channel rc/out 0..5
+    urutan_channel: [0, 1, 2, 3, 4, 5]
+    # Belum: kurva PWM->gaya (gaya_thruster_maks 39,2 N linear dari config Zia) menunggu data kolam/uji neraca.
